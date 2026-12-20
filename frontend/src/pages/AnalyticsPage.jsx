@@ -247,9 +247,9 @@ export function AnalyticsPage() {
           <div className="h-[260px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={tableFillData} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E5DCFF" vertical={false} />
-                <XAxis dataKey="name" tick={{ fill: '#475569', fontSize: 11, fontWeight: 600 }} axisLine={false} tickLine={false} />
-                <YAxis domain={[0, 100]} unit="%" tick={{ fill: '#64748B', fontSize: 11 }} axisLine={false} tickLine={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(229,193,106,0.12)" vertical={false} />
+                <XAxis dataKey="name" tick={{ fill: '#C4BDD6', fontSize: 11, fontWeight: 600 }} axisLine={false} tickLine={false} />
+                <YAxis domain={[0, 100]} unit="%" tick={{ fill: '#9C94B4', fontSize: 11 }} axisLine={false} tickLine={false} />
                 <Tooltip content={<ChartTooltip valueFormatter={(v) => `${v}%`} />} />
                 <Bar dataKey="utilization" fill="#5D40CC" radius={[8, 8, 0, 0]} />
               </BarChart>

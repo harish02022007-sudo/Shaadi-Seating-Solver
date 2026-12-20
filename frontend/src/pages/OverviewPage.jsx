@@ -403,16 +403,16 @@ export function OverviewPage() {
             ) : (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={familyDistribution} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E5DCFF" vertical={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(229,193,106,0.12)" vertical={false} />
                   <XAxis
                     dataKey="name"
-                    tick={{ fill: '#475569', fontSize: 11, fontWeight: 600 }}
+                    tick={{ fill: '#C4BDD6', fontSize: 11, fontWeight: 600 }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <YAxis
                     allowDecimals={false}
-                    tick={{ fill: '#64748B', fontSize: 11 }}
+                    tick={{ fill: '#9C94B4', fontSize: 11 }}
                     axisLine={false}
                     tickLine={false}
                   />
@@ -502,16 +502,16 @@ export function OverviewPage() {
             ) : (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={tableUtilization} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E5DCFF" vertical={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(229,193,106,0.12)" vertical={false} />
                   <XAxis
                     dataKey="name"
-                    tick={{ fill: '#475569', fontSize: 11, fontWeight: 600 }}
+                    tick={{ fill: '#C4BDD6', fontSize: 11, fontWeight: 600 }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <YAxis
                     allowDecimals={false}
-                    tick={{ fill: '#64748B', fontSize: 11 }}
+                    tick={{ fill: '#9C94B4', fontSize: 11 }}
                     axisLine={false}
                     tickLine={false}
                   />

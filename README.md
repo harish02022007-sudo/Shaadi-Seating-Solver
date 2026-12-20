@@ -4,6 +4,18 @@
 
 Shaadi Seating Solver solves real-world wedding seating logistics using **Google OR-Tools CP-SAT** constraint programming, paired with a luxury React SaaS dashboard, an interactive drag-and-drop floor plan, a modular FastAPI backend, and a serverless **AWS** architecture (Lambda, DynamoDB single-table design, Step Functions, and Amplify).
 
+## Live Deployment
+
+| Resource | URL / Identifier |
+|---|---|
+| **Live Web App (AWS Amplify)** | https://shaadi-seating-solver-6egtxo.amplify.app/ |
+| **Live REST API (API Gateway HTTP API)** | `https://cschw5if09.execute-api.ap-south-1.amazonaws.com` |
+| **API Health Check** | https://cschw5if09.execute-api.ap-south-1.amazonaws.com/api/health |
+| **GitHub Repository** | https://github.com/harish02022007-sudo/Shaadi-Seating-Solver |
+| **AWS Region / Stack** | `ap-south-1` / `shaadi-seating-solver` |
+| **DynamoDB Table** | `shaadi-seating-solver` (Single-Table, `PAY_PER_REQUEST`, PITR enabled) |
+| **Step Functions Workflow** | `shaadi-seating-optimization-workflow` |
+
 ---
 
 ## Key Differentiators
@@ -101,17 +113,17 @@ npm --prefix frontend run build
 
 ## AWS Deployment Guide
 
-> **Note:** Infrastructure templates and handlers are tested locally. Deploy to your own AWS account with IAM credentials configured via AWS CLI (`aws configure` or SSO). Never hardcode AWS keys.
+The production stack is **deployed and live in `ap-south-1`** via AWS CloudFormation/SAM (`shaadi-seating-solver`). Never hardcode AWS keys.
 
-1. **Deploy Backend (DynamoDB + Lambdas + Step Functions + HTTP API)** using AWS SAM:
+1. **Deploy Backend (DynamoDB + 6 Lambdas + Step Functions + HTTP API)** using AWS SAM:
    ```powershell
    sam build -t aws/template.yaml
    sam deploy --guided --parameter-overrides AllowedOrigin=https://<your-amplify-domain>
    ```
-   - `OptimizerFunction` & `ValidatorFunction` build from `aws/Dockerfile.optimizer` (`public.ecr.aws/lambda/python:3.11`) because OR-Tools exceeds the 250 MB zip limit.
+   - All 6 Lambda functions (`Event`, `Guest`, `Table`, `Rsvp`, `Validator`, `Optimizer`) run on `python3.11` using a stripped `manylinux2014_x86_64` deployment zip (`55.97 MB` zipped / `164.33 MB` unzipped, including `ortools==9.11.4210`), staying well under Lambda's 250 MB unzipped limit. An alternative `aws/Dockerfile.optimizer` container build is also included.
    - DynamoDB uses single-table design documented in [dynamodb-schema.md](backend/docs/dynamodb-schema.md).
 2. **Deploy Frontend (AWS Amplify)**:
-   - Connect the repository to AWS Amplify (`amplify.yml` builds `frontend/dist`).
+   - Connect the repository to AWS Amplify (`amplify.yml` builds `frontend/dist` and root `package.json` copies it to `dist/`).
    - Set environment variable `VITE_API_URL` to the `ApiEndpoint` output from SAM.
 
 ---
@@ -147,7 +159,7 @@ npm --prefix frontend run build
 
 ## Verified Benchmarks & Test Summary
 
-- **Automated Tests:** `28` pytest tests covering REST APIs, CP-SAT optimization, mathematical objective parity, corrupted-plan rejection, AWS Lambda handlers, Step Functions ASL pipeline, and the complete 12-step end-to-end workflow.
+- **Automated Tests:** `29` pytest tests covering REST APIs, CP-SAT optimization, mathematical objective parity, corrupted-plan rejection, AWS Lambda handlers, Step Functions ASL pipeline, and the complete 12-step end-to-end workflow.
 - **Seed Wedding Event (23 active guests, 8 tables):** `OPTIMAL` · `97%` satisfaction · `40.92 ms` · `0` violations.
 - **Full Scale (400 guests, 40 tables, 0 spare seats):** `FEASIBLE` · `91%` satisfaction · `12.39 s` · `0` violations.
 - **Infeasible Detection (400 guests, 39 tables):** `INFEASIBLE` · `1.47 ms` (`INSUFFICIENT_CAPACITY`).
