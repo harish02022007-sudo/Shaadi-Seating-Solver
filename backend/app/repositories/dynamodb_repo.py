@@ -5,11 +5,32 @@ See backend/docs/dynamodb-schema.md for complete PK/SK/GSI1 design.
 """
 
 from datetime import datetime, timezone
+from decimal import Decimal
 from typing import Optional
 import uuid
 
 from .base import DataRepository, DuplicateRecordError, NotFoundError
 from ..services.stats import compute_event_stats
+
+
+def _from_ddb(val):
+    if isinstance(val, Decimal):
+        return int(val) if val % 1 == 0 else float(val)
+    if isinstance(val, dict):
+        return {k: _from_ddb(v) for k, v in val.items()}
+    if isinstance(val, list):
+        return [_from_ddb(v) for v in val]
+    return val
+
+
+def _to_ddb(val):
+    if isinstance(val, float):
+        return Decimal(str(val))
+    if isinstance(val, dict):
+        return {k: _to_ddb(v) for k, v in val.items()}
+    if isinstance(val, list):
+        return [_to_ddb(v) for v in val]
+    return val
 
 
 def _now_iso() -> str:
@@ -36,6 +57,12 @@ class DynamoDBRepository(DataRepository):
     def _event_pk(self, event_id: str) -> str:
         return f"EVENT#{event_id}"
 
+    def _put(self, item: dict, **kwargs) -> None:
+        self.table.put_item(Item=_to_ddb(item), **kwargs)
+
+    def _strip(self, item: dict) -> dict:
+        return _from_ddb({k: v for k, v in item.items() if k not in ("PK", "SK", "GSI1PK", "GSI1SK", "entityType")})
+
     def _load_event_bundle(self, event_id: str) -> dict:
         resp = self.table.query(
             KeyConditionExpression=self._Key("PK").eq(self._event_pk(event_id))
@@ -48,7 +75,7 @@ class DynamoDBRepository(DataRepository):
         families, tables, guests, restrictions, rsvp_history, activities = [], [], [], [], [], []
         for item in items:
             sk = item["SK"]
-            data = {k: v for k, v in item.items() if k not in ("PK", "SK", "GSI1PK", "GSI1SK", "entityType")}
+            data = _from_ddb({k: v for k, v in item.items() if k not in ("PK", "SK", "GSI1PK", "GSI1SK", "entityType")})
             if sk == "METADATA":
                 meta = data
             elif sk.startswith("FAMILY#"):
@@ -83,10 +110,7 @@ class DynamoDBRepository(DataRepository):
 
     def list_events(self) -> list[dict]:
         resp = self.table.query(KeyConditionExpression=self._Key("PK").eq("EVENTS"))
-        return [
-            {k: v for k, v in i.items() if k not in ("PK", "SK", "GSI1PK", "GSI1SK", "entityType")}
-            for i in resp.get("Items", [])
-        ]
+        return [self._strip(i) for i in resp.get("Items", [])]
 
     def get_event(self, event_id: str) -> dict:
         return self._load_event_bundle(event_id)
@@ -147,7 +171,7 @@ class DynamoDBRepository(DataRepository):
         item = resp.get("Item")
         if not item:
             raise NotFoundError(f"Guest '{guest_id}' not found.")
-        return {k: v for k, v in item.items() if k not in ("PK", "SK", "GSI1PK", "GSI1SK", "entityType")}
+        return self._strip(item)
 
     def create_guest(self, event_id: str, payload: dict) -> dict:
         gid = _new_id("g")
@@ -226,10 +250,10 @@ class DynamoDBRepository(DataRepository):
         item = resp.get("Item")
         if not item:
             raise NotFoundError(f"Family '{family_id}' not found.")
-        updated = {k: v for k, v in item.items() if k not in ("PK", "SK", "GSI1PK", "GSI1SK", "entityType")}
+        updated = self._strip(item)
         updated.update({k: v for k, v in patch.items() if v is not None})
         pk = self._event_pk(event_id)
-        self.table.put_item(Item={"PK": pk, "SK": f"FAMILY#{family_id}", "GSI1PK": f"{pk}#SIDE", "GSI1SK": f"{updated.get('side', 'bride')}#{family_id}", "entityType": "FAMILY", **updated})
+        self._put({"PK": pk, "SK": f"FAMILY#{family_id}", "GSI1PK": f"{pk}#SIDE", "GSI1SK": f"{updated.get('side', 'bride')}#{family_id}", "entityType": "FAMILY", **updated})
         return {**updated, "memberCount": 0}
 
     def delete_family(self, event_id: str, family_id: str) -> None:
@@ -245,7 +269,9 @@ class DynamoDBRepository(DataRepository):
         tid = _new_id("tbl")
         tbl = {"id": tid, **payload}
         pk = self._event_pk(event_id)
-        self.table.put_item(Item={"PK": pk, "SK": f"TABLE#{tid}", "GSI1PK": f"{pk}#ZONE", "GSI1SK": f"{tbl.get('zone', 'main_stage')}#{tbl.get('number', 1)}", "entityType": "TABLE", **tbl})
+        self._put(
+            {"PK": pk, "SK": f"TABLE#{tid}", "GSI1PK": f"{pk}#ZONE", "GSI1SK": f"{tbl.get('zone', 'main_stage')}#{tbl.get('number', 1)}", "entityType": "TABLE", **tbl}
+        )
         return {**tbl, "seatedCount": 0}
 
     def update_table(self, event_id: str, table_id: str, patch: dict) -> dict:
@@ -253,10 +279,10 @@ class DynamoDBRepository(DataRepository):
         item = resp.get("Item")
         if not item:
             raise NotFoundError(f"Table '{table_id}' not found.")
-        updated = {k: v for k, v in item.items() if k not in ("PK", "SK", "GSI1PK", "GSI1SK", "entityType")}
+        updated = self._strip(item)
         updated.update({k: v for k, v in patch.items() if v is not None})
         pk = self._event_pk(event_id)
-        self.table.put_item(Item={"PK": pk, "SK": f"TABLE#{table_id}", "GSI1PK": f"{pk}#ZONE", "GSI1SK": f"{updated.get('zone', 'main_stage')}#{updated.get('number', 1)}", "entityType": "TABLE", **updated})
+        self._put({"PK": pk, "SK": f"TABLE#{table_id}", "GSI1PK": f"{pk}#ZONE", "GSI1SK": f"{updated.get('zone', 'main_stage')}#{updated.get('number', 1)}", "entityType": "TABLE", **updated})
         return {**updated, "seatedCount": 0}
 
     def delete_table(self, event_id: str, table_id: str) -> None:
@@ -277,10 +303,10 @@ class DynamoDBRepository(DataRepository):
         item = resp.get("Item")
         if not item:
             raise NotFoundError(f"Restriction '{restriction_id}' not found.")
-        updated = {k: v for k, v in item.items() if k not in ("PK", "SK", "GSI1PK", "GSI1SK", "entityType")}
+        updated = self._strip(item)
         updated.update({k: v for k, v in patch.items() if v is not None})
         pk = self._event_pk(event_id)
-        self.table.put_item(Item={"PK": pk, "SK": f"RESTRICTION#{restriction_id}", "GSI1PK": f"{pk}#TYPE", "GSI1SK": f"{updated['type']}#{restriction_id}", "entityType": "RESTRICTION", **updated})
+        self._put({"PK": pk, "SK": f"RESTRICTION#{restriction_id}", "GSI1PK": f"{pk}#TYPE", "GSI1SK": f"{updated['type']}#{restriction_id}", "entityType": "RESTRICTION", **updated})
         return updated
 
     def delete_restriction(self, event_id: str, restriction_id: str) -> None:
@@ -324,8 +350,8 @@ class DynamoDBRepository(DataRepository):
                     "tableId": tid,
                 }
             )
-        self.table.put_item(
-            Item={
+        self._put(
+            {
                 "PK": pk,
                 "SK": f"PLAN#{plan_id}",
                 "GSI1PK": f"{pk}#PLANS",

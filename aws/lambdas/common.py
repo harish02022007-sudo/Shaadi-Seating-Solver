@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -44,11 +45,17 @@ def cors_headers() -> dict[str, str]:
     }
 
 
+def _json_default(obj: Any):
+    if isinstance(obj, Decimal):
+        return int(obj) if obj % 1 == 0 else float(obj)
+    return str(obj)
+
+
 def json_response(status_code: int, body: Any) -> dict:
     return {
         "statusCode": status_code,
         "headers": cors_headers(),
-        "body": json.dumps(body, default=str),
+        "body": json.dumps(body, default=_json_default),
     }
 
 

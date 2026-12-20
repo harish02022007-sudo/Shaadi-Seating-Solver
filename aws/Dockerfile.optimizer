@@ -1,16 +1,17 @@
 # AWS Lambda Container Image for Google OR-Tools CP-SAT Optimizer
-# Required because ortools + numpy + pandas exceeds the 250 MB ZIP unzip limit.
+# Uses manylinux_2_17-compatible pinned wheels for Amazon Linux 2 (Python 3.11).
 FROM public.ecr.aws/lambda/python:3.11
 
 WORKDIR ${LAMBDA_TASK_ROOT}
 
-# Install Python runtime dependencies (x86_64/arm64 Lambda-compatible manylinux wheels)
+# Install prebuilt binary wheels (avoids source compilation in Lambda AL2 image)
 COPY backend/requirements.txt ./requirements.txt
-RUN pip install --no-cache-dir \
-    "ortools>=9.11.4210" \
-    "pydantic>=2.9.0" \
-    "pydantic-settings>=2.6.0" \
-    "boto3>=1.35.0"
+RUN pip install --no-cache-dir --only-binary=:all: \
+    "numpy>=1.26.4,<2.0" \
+    "pandas>=2.2.0,<2.3" \
+    "ortools==9.11.4210" \
+    "pydantic>=2.9.0,<3.0" \
+    "pydantic-settings>=2.6.0,<3.0"
 
 # Copy shared application logic and Lambda handlers
 COPY backend/app ./app

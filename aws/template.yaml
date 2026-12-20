@@ -1,17 +1,27 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: Shaadi Seating Solver — Serverless AWS Backend (100% API coverage, DynamoDB, Container Lambdas, Step Functions)
+Description: Shaadi Seating Solver - Serverless AWS Backend (DynamoDB, Python 3.11 OR-Tools Lambdas, Step Functions, HTTP API)
 
 Parameters:
   AllowedOrigin:
     Type: String
-    Default: https://main.example.amplifyapp.com
+    Default: https://shaadi-seating-solver-6egtxo.amplify.app
     Description: Amplify frontend origin allowed by API Gateway CORS.
+  LambdaBucket:
+    Type: String
+    Default: aws-sam-cli-managed-default-samclisourcebucket-6qicrymechvo
+  LambdaKey:
+    Type: String
+    Default: lambda/shaadi-backend.zip
 
 Globals:
   Function:
+    Runtime: python3.11
     Timeout: 20
     MemorySize: 512
+    CodeUri:
+      Bucket: !Ref LambdaBucket
+      Key: !Ref LambdaKey
     Environment:
       Variables:
         DATA_BACKEND: dynamodb
@@ -67,126 +77,154 @@ Resources:
           - DELETE
           - OPTIONS
 
-  # All Lambda functions share the verified container image containing backend/app + pydantic + ortools,
-  # eliminating zip cold-start ModuleNotFoundError issues.
   EventFunction:
     Type: AWS::Serverless::Function
     Properties:
-      PackageType: Image
-      ImageConfig:
-        Command: ["event_handler.handler"]
+      Handler: event_handler.handler
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref ShaadiTable
       Events:
         Health:
           Type: HttpApi
-          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/health, Method: GET }
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/health
+            Method: GET
         EventsRoot:
           Type: HttpApi
-          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events, Method: ANY }
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events
+            Method: ANY
         EventDetail:
           Type: HttpApi
-          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}, Method: ANY }
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events/{eventId}
+            Method: ANY
         Weights:
           Type: HttpApi
-          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/weights, Method: PUT }
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events/{eventId}/weights
+            Method: PUT
         Diagnostics:
           Type: HttpApi
-          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/diagnostics, Method: GET }
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events/{eventId}/diagnostics
+            Method: GET
         FamiliesRoot:
           Type: HttpApi
-          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/families, Method: ANY }
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events/{eventId}/families
+            Method: ANY
         FamilyItem:
           Type: HttpApi
-          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/families/{familyId}, Method: ANY }
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events/{eventId}/families/{familyId}
+            Method: ANY
         FamilyMembership:
           Type: HttpApi
-          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/families/membership, Method: PUT }
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events/{eventId}/families/membership
+            Method: PUT
         RestrictionsRoot:
           Type: HttpApi
-          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/restrictions, Method: ANY }
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events/{eventId}/restrictions
+            Method: ANY
         RestrictionItem:
           Type: HttpApi
-          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/restrictions/{restrictionId}, Method: ANY }
-    Metadata:
-      Dockerfile: aws/Dockerfile.optimizer
-      DockerContext: ..
-      DockerTag: shaadi-backend-py311
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events/{eventId}/restrictions/{restrictionId}
+            Method: ANY
 
   GuestFunction:
     Type: AWS::Serverless::Function
     Properties:
-      PackageType: Image
-      ImageConfig:
-        Command: ["guest_handler.handler"]
+      Handler: guest_handler.handler
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref ShaadiTable
       Events:
         GuestRoutes:
           Type: HttpApi
-          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/guests, Method: ANY }
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events/{eventId}/guests
+            Method: ANY
         GuestItemRoutes:
           Type: HttpApi
-          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/guests/{guestId}, Method: ANY }
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events/{eventId}/guests/{guestId}
+            Method: ANY
         GuestBulkImport:
           Type: HttpApi
-          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/guests/bulk-import, Method: POST }
-    Metadata:
-      Dockerfile: aws/Dockerfile.optimizer
-      DockerContext: ..
-      DockerTag: shaadi-backend-py311
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events/{eventId}/guests/bulk-import
+            Method: POST
 
   TableFunction:
     Type: AWS::Serverless::Function
     Properties:
-      PackageType: Image
-      ImageConfig:
-        Command: ["table_handler.handler"]
+      Handler: table_handler.handler
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref ShaadiTable
       Events:
         TableRoutes:
           Type: HttpApi
-          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/tables, Method: ANY }
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events/{eventId}/tables
+            Method: ANY
         TableItemRoutes:
           Type: HttpApi
-          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/tables/{tableId}, Method: ANY }
-    Metadata:
-      Dockerfile: aws/Dockerfile.optimizer
-      DockerContext: ..
-      DockerTag: shaadi-backend-py311
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events/{eventId}/tables/{tableId}
+            Method: ANY
 
   RsvpFunction:
     Type: AWS::Serverless::Function
     Properties:
-      PackageType: Image
-      ImageConfig:
-        Command: ["rsvp_handler.handler"]
+      Handler: rsvp_handler.handler
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref ShaadiTable
       Events:
         RsvpUpdate:
           Type: HttpApi
-          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/rsvp/guests/{guestId}, Method: PATCH }
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events/{eventId}/rsvp/guests/{guestId}
+            Method: PATCH
         RsvpLate:
           Type: HttpApi
-          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/rsvp/late-register, Method: POST }
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events/{eventId}/rsvp/late-register
+            Method: POST
         RsvpHistory:
           Type: HttpApi
-          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/rsvp/history, Method: GET }
-    Metadata:
-      Dockerfile: aws/Dockerfile.optimizer
-      DockerContext: ..
-      DockerTag: shaadi-backend-py311
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events/{eventId}/rsvp/history
+            Method: GET
 
   OptimizerFunction:
     Type: AWS::Serverless::Function
     Properties:
-      PackageType: Image
+      Handler: optimizer_handler.handler
       MemorySize: 2048
       Timeout: 60
       Policies:
@@ -195,21 +233,21 @@ Resources:
       Events:
         OptimizeRoute:
           Type: HttpApi
-          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/optimize, Method: POST }
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events/{eventId}/optimize
+            Method: POST
         ReoptimizeRoute:
           Type: HttpApi
-          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/reoptimize, Method: POST }
-    Metadata:
-      Dockerfile: aws/Dockerfile.optimizer
-      DockerContext: ..
-      DockerTag: shaadi-backend-py311
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events/{eventId}/reoptimize
+            Method: POST
 
   ValidatorFunction:
     Type: AWS::Serverless::Function
     Properties:
-      PackageType: Image
-      ImageConfig:
-        Command: ["validator_handler.handler"]
+      Handler: validator_handler.handler
       MemorySize: 512
       Timeout: 15
       Policies:
@@ -218,11 +256,10 @@ Resources:
       Events:
         ValidateRoute:
           Type: HttpApi
-          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/validate, Method: POST }
-    Metadata:
-      Dockerfile: aws/Dockerfile.optimizer
-      DockerContext: ..
-      DockerTag: shaadi-backend-py311
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events/{eventId}/validate
+            Method: POST
 
   SeatingOptimizationStateMachine:
     Type: AWS::Serverless::StateMachine
