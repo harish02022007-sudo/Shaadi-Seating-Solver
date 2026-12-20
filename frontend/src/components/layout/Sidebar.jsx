@@ -186,7 +186,9 @@ function SidebarContent({ onNavigate, onCloseMobile }) {
             )}
           />
           {apiStatus === 'connected'
-            ? 'FastAPI Connected'
+            ? apiInfo?.dataBackend === 'dynamodb'
+              ? 'AWS Live · DynamoDB'
+              : 'FastAPI Connected'
             : apiStatus === 'connecting'
             ? 'Connecting API...'
             : 'Preview Mode (Click to retry)'}

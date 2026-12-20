@@ -77,6 +77,7 @@ Resources:
           - DELETE
           - OPTIONS
 
+  # Explicit methods (never ANY) so HTTP API Gateway answers OPTIONS CORS preflight natively!
   EventFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -87,22 +88,25 @@ Resources:
       Events:
         Health:
           Type: HttpApi
-          Properties:
-            ApiId: !Ref ShaadiHttpApi
-            Path: /api/health
-            Method: GET
-        EventsRoot:
+          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/health, Method: GET }
+        EventsGet:
           Type: HttpApi
-          Properties:
-            ApiId: !Ref ShaadiHttpApi
-            Path: /api/events
-            Method: ANY
-        EventDetail:
+          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events, Method: GET }
+        EventsPost:
+          Type: HttpApi
+          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events, Method: POST }
+        EventDetailGet:
           Type: HttpApi
           Properties:
             ApiId: !Ref ShaadiHttpApi
             Path: /api/events/{eventId}
-            Method: ANY
+            Method: GET
+        EventDetailPatch:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events/{eventId}
+            Method: PATCH
         Weights:
           Type: HttpApi
           Properties:
@@ -115,36 +119,60 @@ Resources:
             ApiId: !Ref ShaadiHttpApi
             Path: /api/events/{eventId}/diagnostics
             Method: GET
-        FamiliesRoot:
+        FamiliesGet:
           Type: HttpApi
           Properties:
             ApiId: !Ref ShaadiHttpApi
             Path: /api/events/{eventId}/families
-            Method: ANY
-        FamilyItem:
+            Method: GET
+        FamiliesPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events/{eventId}/families
+            Method: POST
+        FamilyPatch:
           Type: HttpApi
           Properties:
             ApiId: !Ref ShaadiHttpApi
             Path: /api/events/{eventId}/families/{familyId}
-            Method: ANY
+            Method: PATCH
+        FamilyDelete:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events/{eventId}/families/{familyId}
+            Method: DELETE
         FamilyMembership:
           Type: HttpApi
           Properties:
             ApiId: !Ref ShaadiHttpApi
             Path: /api/events/{eventId}/families/membership
             Method: PUT
-        RestrictionsRoot:
+        RestrictionsGet:
           Type: HttpApi
           Properties:
             ApiId: !Ref ShaadiHttpApi
             Path: /api/events/{eventId}/restrictions
-            Method: ANY
-        RestrictionItem:
+            Method: GET
+        RestrictionsPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events/{eventId}/restrictions
+            Method: POST
+        RestrictionPatch:
           Type: HttpApi
           Properties:
             ApiId: !Ref ShaadiHttpApi
             Path: /api/events/{eventId}/restrictions/{restrictionId}
-            Method: ANY
+            Method: PATCH
+        RestrictionDelete:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events/{eventId}/restrictions/{restrictionId}
+            Method: DELETE
 
   GuestFunction:
     Type: AWS::Serverless::Function
@@ -154,18 +182,36 @@ Resources:
         - DynamoDBCrudPolicy:
             TableName: !Ref ShaadiTable
       Events:
-        GuestRoutes:
+        GuestsGet:
           Type: HttpApi
           Properties:
             ApiId: !Ref ShaadiHttpApi
             Path: /api/events/{eventId}/guests
-            Method: ANY
-        GuestItemRoutes:
+            Method: GET
+        GuestsPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events/{eventId}/guests
+            Method: POST
+        GuestGet:
           Type: HttpApi
           Properties:
             ApiId: !Ref ShaadiHttpApi
             Path: /api/events/{eventId}/guests/{guestId}
-            Method: ANY
+            Method: GET
+        GuestPatch:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events/{eventId}/guests/{guestId}
+            Method: PATCH
+        GuestDelete:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events/{eventId}/guests/{guestId}
+            Method: DELETE
         GuestBulkImport:
           Type: HttpApi
           Properties:
@@ -181,18 +227,30 @@ Resources:
         - DynamoDBCrudPolicy:
             TableName: !Ref ShaadiTable
       Events:
-        TableRoutes:
+        TablesGet:
           Type: HttpApi
           Properties:
             ApiId: !Ref ShaadiHttpApi
             Path: /api/events/{eventId}/tables
-            Method: ANY
-        TableItemRoutes:
+            Method: GET
+        TablesPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events/{eventId}/tables
+            Method: POST
+        TablePatch:
           Type: HttpApi
           Properties:
             ApiId: !Ref ShaadiHttpApi
             Path: /api/events/{eventId}/tables/{tableId}
-            Method: ANY
+            Method: PATCH
+        TableDelete:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ShaadiHttpApi
+            Path: /api/events/{eventId}/tables/{tableId}
+            Method: DELETE
 
   RsvpFunction:
     Type: AWS::Serverless::Function

@@ -2,12 +2,13 @@ const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:8000').repla
 
 async function request(path, options = {}) {
   const url = `${API_BASE}${path}`;
+  const headers = { ...(options.headers || {}) };
+  if (options.body && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
   const res = await fetch(url, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options.headers || {}),
-    },
     ...options,
+    headers,
   });
 
   if (res.status === 204) return null;
