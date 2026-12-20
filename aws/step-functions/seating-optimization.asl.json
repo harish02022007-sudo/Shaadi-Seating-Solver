@@ -1,0 +1,201 @@
+{
+  "Comment": "Shaadi Seating Solver — 6-Step Intelligent Seating Optimization Workflow (safe default merging)",
+  "StartAt": "InitDefaults",
+  "States": {
+    "InitDefaults": {
+      "Type": "Pass",
+      "Parameters": {
+        "defaults": {
+          "includePending": true,
+          "preserveExisting": false,
+          "applyResult": true,
+          "timeLimitSeconds": 15,
+          "weights": {}
+        },
+        "input.$": "$"
+      },
+      "ResultPath": "$.merged",
+      "Next": "ApplyDefaults"
+    },
+    "ApplyDefaults": {
+      "Type": "Pass",
+      "Parameters": {
+        "payload.$": "States.JsonMerge($.merged.defaults, $.merged.input, false)"
+      },
+      "OutputPath": "$.payload",
+      "Next": "ValidateInput"
+    },
+    "ValidateInput": {
+      "Type": "Task",
+      "Resource": "${OptimizerFunctionArn}",
+      "Parameters": {
+        "stage": "validate_input",
+        "eventId.$": "$.eventId",
+        "includePending.$": "$.includePending",
+        "preserveExisting.$": "$.preserveExisting",
+        "applyResult.$": "$.applyResult",
+        "timeLimitSeconds.$": "$.timeLimitSeconds",
+        "weights.$": "$.weights"
+      },
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error",
+          "Next": "HandleFailure"
+        }
+      ],
+      "Next": "LoadEventData"
+    },
+    "LoadEventData": {
+      "Type": "Task",
+      "Resource": "${OptimizerFunctionArn}",
+      "Parameters": {
+        "stage": "load_event_data",
+        "eventId.$": "$.eventId",
+        "includePending.$": "$.includePending",
+        "preserveExisting.$": "$.preserveExisting",
+        "applyResult.$": "$.applyResult",
+        "timeLimitSeconds.$": "$.timeLimitSeconds",
+        "weights.$": "$.weights"
+      },
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error",
+          "Next": "HandleFailure"
+        }
+      ],
+      "Next": "ExecuteOptimization"
+    },
+    "ExecuteOptimization": {
+      "Type": "Task",
+      "Resource": "${OptimizerFunctionArn}",
+      "TimeoutSeconds": 65,
+      "Parameters": {
+        "stage": "execute_optimization",
+        "eventId.$": "$.eventId",
+        "includePending.$": "$.includePending",
+        "preserveExisting.$": "$.preserveExisting",
+        "applyResult.$": "$.applyResult",
+        "timeLimitSeconds.$": "$.timeLimitSeconds",
+        "weights.$": "$.weights",
+        "eventData.$": "$.eventData"
+      },
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 3,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error",
+          "Next": "HandleFailure"
+        }
+      ],
+      "Next": "VerifySeatingPlan"
+    },
+    "VerifySeatingPlan": {
+      "Type": "Task",
+      "Resource": "${OptimizerFunctionArn}",
+      "Parameters": {
+        "stage": "verify_seating_plan",
+        "eventId.$": "$.eventId",
+        "includePending.$": "$.includePending",
+        "preserveExisting.$": "$.preserveExisting",
+        "applyResult.$": "$.applyResult",
+        "eventData.$": "$.eventData",
+        "optimization.$": "$.optimization"
+      },
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error",
+          "Next": "HandleFailure"
+        }
+      ],
+      "Next": "IsPlanValid"
+    },
+    "IsPlanValid": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "And": [
+            {
+              "Or": [
+                { "Variable": "$.optimization.status", "StringEquals": "OPTIMAL" },
+                { "Variable": "$.optimization.status", "StringEquals": "FEASIBLE" }
+              ]
+            },
+            {
+              "Variable": "$.validation.valid",
+              "BooleanEquals": true
+            }
+          ],
+          "Next": "SaveResults"
+        }
+      ],
+      "Default": "HandleInfeasible"
+    },
+    "SaveResults": {
+      "Type": "Task",
+      "Resource": "${OptimizerFunctionArn}",
+      "Parameters": {
+        "stage": "save_results",
+        "eventId.$": "$.eventId",
+        "applyResult.$": "$.applyResult",
+        "optimization.$": "$.optimization",
+        "validation.$": "$.validation"
+      },
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error",
+          "Next": "HandleFailure"
+        }
+      ],
+      "Next": "ReturnResult"
+    },
+    "HandleInfeasible": {
+      "Type": "Pass",
+      "Parameters": {
+        "eventId.$": "$.eventId",
+        "status.$": "$.optimization.status",
+        "applied": false,
+        "diagnostics.$": "$.optimization.diagnostics",
+        "hardConstraintValidation.$": "$.validation",
+        "message.$": "$.optimization.message"
+      },
+      "End": true
+    },
+    "ReturnResult": {
+      "Type": "Task",
+      "Resource": "${OptimizerFunctionArn}",
+      "Parameters": {
+        "stage": "format_response",
+        "eventId.$": "$.eventId",
+        "saved.$": "$.saved",
+        "planId.$": "$.planId",
+        "optimization.$": "$.optimization",
+        "validation.$": "$.validation"
+      },
+      "End": true
+    },
+    "HandleFailure": {
+      "Type": "Fail",
+      "Error": "SeatingOptimizationWorkflowFailed",
+      "Cause": "An error occurred while executing the Shaadi Seating Solver workflow."
+    }
+  }
+}

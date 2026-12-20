@@ -1,0 +1,247 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Shaadi Seating Solver — Serverless AWS Backend (100% API coverage, DynamoDB, Container Lambdas, Step Functions)
+
+Parameters:
+  AllowedOrigin:
+    Type: String
+    Default: https://main.example.amplifyapp.com
+    Description: Amplify frontend origin allowed by API Gateway CORS.
+
+Globals:
+  Function:
+    Timeout: 20
+    MemorySize: 512
+    Environment:
+      Variables:
+        DATA_BACKEND: dynamodb
+        DYNAMODB_TABLE_NAME: !Ref ShaadiTable
+        ALLOWED_ORIGIN: !Ref AllowedOrigin
+
+Resources:
+  ShaadiTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: shaadi-seating-solver
+      BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+        - AttributeName: GSI1PK
+          AttributeType: S
+        - AttributeName: GSI1SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: GSI1
+          KeySchema:
+            - AttributeName: GSI1PK
+              KeyType: HASH
+            - AttributeName: GSI1SK
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  ShaadiHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - !Ref AllowedOrigin
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+        AllowMethods:
+          - GET
+          - POST
+          - PATCH
+          - PUT
+          - DELETE
+          - OPTIONS
+
+  # All Lambda functions share the verified container image containing backend/app + pydantic + ortools,
+  # eliminating zip cold-start ModuleNotFoundError issues.
+  EventFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      ImageConfig:
+        Command: ["event_handler.handler"]
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ShaadiTable
+      Events:
+        Health:
+          Type: HttpApi
+          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/health, Method: GET }
+        EventsRoot:
+          Type: HttpApi
+          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events, Method: ANY }
+        EventDetail:
+          Type: HttpApi
+          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}, Method: ANY }
+        Weights:
+          Type: HttpApi
+          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/weights, Method: PUT }
+        Diagnostics:
+          Type: HttpApi
+          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/diagnostics, Method: GET }
+        FamiliesRoot:
+          Type: HttpApi
+          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/families, Method: ANY }
+        FamilyItem:
+          Type: HttpApi
+          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/families/{familyId}, Method: ANY }
+        FamilyMembership:
+          Type: HttpApi
+          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/families/membership, Method: PUT }
+        RestrictionsRoot:
+          Type: HttpApi
+          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/restrictions, Method: ANY }
+        RestrictionItem:
+          Type: HttpApi
+          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/restrictions/{restrictionId}, Method: ANY }
+    Metadata:
+      Dockerfile: aws/Dockerfile.optimizer
+      DockerContext: ..
+      DockerTag: shaadi-backend-py311
+
+  GuestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      ImageConfig:
+        Command: ["guest_handler.handler"]
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ShaadiTable
+      Events:
+        GuestRoutes:
+          Type: HttpApi
+          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/guests, Method: ANY }
+        GuestItemRoutes:
+          Type: HttpApi
+          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/guests/{guestId}, Method: ANY }
+        GuestBulkImport:
+          Type: HttpApi
+          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/guests/bulk-import, Method: POST }
+    Metadata:
+      Dockerfile: aws/Dockerfile.optimizer
+      DockerContext: ..
+      DockerTag: shaadi-backend-py311
+
+  TableFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      ImageConfig:
+        Command: ["table_handler.handler"]
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ShaadiTable
+      Events:
+        TableRoutes:
+          Type: HttpApi
+          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/tables, Method: ANY }
+        TableItemRoutes:
+          Type: HttpApi
+          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/tables/{tableId}, Method: ANY }
+    Metadata:
+      Dockerfile: aws/Dockerfile.optimizer
+      DockerContext: ..
+      DockerTag: shaadi-backend-py311
+
+  RsvpFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      ImageConfig:
+        Command: ["rsvp_handler.handler"]
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ShaadiTable
+      Events:
+        RsvpUpdate:
+          Type: HttpApi
+          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/rsvp/guests/{guestId}, Method: PATCH }
+        RsvpLate:
+          Type: HttpApi
+          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/rsvp/late-register, Method: POST }
+        RsvpHistory:
+          Type: HttpApi
+          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/rsvp/history, Method: GET }
+    Metadata:
+      Dockerfile: aws/Dockerfile.optimizer
+      DockerContext: ..
+      DockerTag: shaadi-backend-py311
+
+  OptimizerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      MemorySize: 2048
+      Timeout: 60
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ShaadiTable
+      Events:
+        OptimizeRoute:
+          Type: HttpApi
+          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/optimize, Method: POST }
+        ReoptimizeRoute:
+          Type: HttpApi
+          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/reoptimize, Method: POST }
+    Metadata:
+      Dockerfile: aws/Dockerfile.optimizer
+      DockerContext: ..
+      DockerTag: shaadi-backend-py311
+
+  ValidatorFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      ImageConfig:
+        Command: ["validator_handler.handler"]
+      MemorySize: 512
+      Timeout: 15
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref ShaadiTable
+      Events:
+        ValidateRoute:
+          Type: HttpApi
+          Properties: { ApiId: !Ref ShaadiHttpApi, Path: /api/events/{eventId}/validate, Method: POST }
+    Metadata:
+      Dockerfile: aws/Dockerfile.optimizer
+      DockerContext: ..
+      DockerTag: shaadi-backend-py311
+
+  SeatingOptimizationStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: shaadi-seating-optimization-workflow
+      DefinitionUri: ./step-functions/seating-optimization.asl.json
+      DefinitionSubstitutions:
+        OptimizerFunctionArn: !GetAtt OptimizerFunction.Arn
+      Policies:
+        - LambdaInvokePolicy:
+            FunctionName: !Ref OptimizerFunction
+
+Outputs:
+  ApiEndpoint:
+    Description: HTTP API Gateway endpoint URL for VITE_API_URL in AWS Amplify
+    Value: !Sub "https://${ShaadiHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  DynamoDbTableName:
+    Description: Single-table DynamoDB name
+    Value: !Ref ShaadiTable
+  StateMachineArn:
+    Description: Step Functions seating optimization workflow ARN
+    Value: !Ref SeatingOptimizationStateMachine
