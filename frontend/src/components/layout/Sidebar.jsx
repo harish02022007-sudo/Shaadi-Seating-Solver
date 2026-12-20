@@ -29,7 +29,7 @@ export const NAV_ITEMS = [
 ];
 
 function SidebarContent({ onNavigate, onCloseMobile }) {
-  const { activePage, setActivePage, stats, apiStatus, reconnectBackend } = useApp();
+  const { activePage, setActivePage, stats, apiStatus, apiInfo, reconnectBackend } = useApp();
 
   const handleSelect = (id) => {
     setActivePage(id);
